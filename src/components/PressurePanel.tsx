@@ -175,17 +175,19 @@ const EXTRA_LINES_HPA = [6, 7, 8];
 // überdecken Tagesgang, Kaltluftseen und Inversionen alles; Stationen und
 // Begründung in CREST_STATIONS, src/lib/pressure.ts). Beide liegen fast
 // gleich hoch (10 m), deshalb keine Höhenbereinigung.
-// Gezeigt werden die gemessenen Temperaturen beider Stationen als Linien
-// (Norden blau, Süden braun) — die Fläche ZWISCHEN den beiden Linien ist die
-// Temperatur-Differenz, gezählt wie beim Druck: Süd − Nord (Rittnerhorn −
-// Hafelekar): rot, wo der Süden wärmer ist, blau, wo der Norden wärmer
-// ist. Lesehilfe: Ist der Süden KÄLTER (blau), drängt die schwere Kaltluft
+// SEIT 28. NOV. 2026 (Wunsch des Projektbesitzers: der Unterschied war
+// schwer abzulesen): Der Hafelekar ist eine GERADE waagrechte blaue Linie
+// (= Bezug, 0), der Rittnerhorn die braune Kurve darum herum — gezeichnet
+// wird also nur noch der Unterschied Süd − Nord (Rittnerhorn − Hafelekar),
+// die Zahlen links sind direkt dieser Unterschied in °C. Die Fläche zwischen
+// Kurve und gerader Linie: rot, wo der Süden wärmer ist, blau, wo der
+// Norden wärmer ist. Die echten Temperaturen beider Stationen stehen nur
+// noch in der Titelzeile. (Vorher zwei Temperaturkurven mit der Fläche
+// dazwischen; davor, in der ersten Fassung, schon einmal nur ΔT.)
+// Lesehilfe: Ist der Süden KÄLTER (blau), drängt die schwere Kaltluft
 // über die Pässe nach Norden — das stützt Südföhn; ist der Norden kälter
-// (rot), stützt es Nordföhn. (buildBandPaths rechnet intern aus Sicht des
-// Nordens: "warm" = Norden wärmer.) (Erste Fassung zeigte nur ΔT um eine
-// Nulllinie; der Projektbesitzer wollte auch die gemessenen Temperaturen
-// sehen.) Über den ganzen Zeitraum die ICON-CH1-Prognose beider Stationen
-// gestrichelt, die Fläche dazwischen blasser.
+// (rot), stützt es Nordföhn. Über den ganzen Zeitraum die ICON-CH1-Prognose
+// gestrichelt, die Fläche dazu blasser.
 // Abstand zwischen Druck- und Temperatur-Diagramm: oben die Stundenzahlen
 // unter dem Druck-Diagramm (PRESSURE_TIME_H, Wunsch des Projektbesitzers,
 // Nov. 2026), darunter die Titelzeile des Temperatur-Diagramms (zwei kleine
@@ -205,13 +207,14 @@ const TEMP_GAP = PRESSURE_TIME_H + TEMP_TITLE_H;
 const TEMP_H = 100;
 // Lage des Temperatur-Diagramms und der Zeitachse hängt an der Höhe des
 // Druck-Diagramms (siehe useChartHeight), deshalb im Baustein gerechnet.
-// Mitwachsende Achse in °C: mindestens 10 °C Spanne, in 5-°C-Schritten.
-const T_MIN_SPAN_C = 10;
-const T_STEP_C = 5;
-const T_HEADROOM_C = 0.5;
+// Achse des Unterschieds in °C: mindestens ±6 °C (ruhige Tage bleiben
+// untereinander vergleichbar, wie die feste Achse beim Druck); geht ein Wert
+// darüber, wächst die betroffene Seite in 2-°C-Schritten.
+const T_MIN_EXTENT_C = 6;
+const T_STEP_C = 2;
+const T_HEADROOM_C = 0.3;
 const TEMP_GAP_MS = MEASURED_GAP_MS;
-// Norden blau (Wunsch des Projektbesitzers, Nov. 2026; vorher schwarz),
-// Süden braun — wie vorher Innsbruck und Bozen.
+// Norden blau (gerade Bezugslinie), Süden braun (Kurve).
 const NORTH_TEMP_COLOR = "#2563eb";
 const SOUTH_TEMP_COLOR = "#b45309";
 const TEMP_SOUTH_WARMER_FILL = "#dc2626";
@@ -257,40 +260,36 @@ function buildSeriesPath(
   return d;
 }
 
-// Fläche zwischen den Temperaturen beider Stationen, getrennt nach "Norden
-// wärmer" (warm) und "kälter" (cold). `pairs` kommt aus pairPressureSeries
-// (Süd, Nord): Feld north = Süd-Station, Feld south = Nord-Station, diff =
-// Nord − Süd (die Feldnamen stammen vom Druck und sind hier vertauscht). Je
-// zwei aufeinanderfolgende Punkte ergeben ein Viereck; kreuzen sich die
-// Linien dazwischen, wird es am Schnittpunkt in zwei Dreiecke geteilt.
-function buildBandPaths(
-  pairs: PressureDiffPoint[],
+// Fläche zwischen der Kurve des Unterschieds (Süd − Nord) und der geraden
+// Bezugslinie 0, getrennt nach "Süden wärmer" (über 0) und "Norden wärmer"
+// (unter 0). Je zwei aufeinanderfolgende Punkte ergeben ein Viereck;
+// kreuzt die Kurve dazwischen die 0, wird es am Schnittpunkt geteilt.
+function buildDiffAreaPaths(
+  points: Series,
   x: (t: number) => number,
   y: (v: number) => number,
   maxGapMs: number,
-): { warm: string; cold: string } {
-  let warm = "";
-  let cold = "";
+): { southWarmer: string; northWarmer: string } {
+  let southWarmer = "";
+  let northWarmer = "";
   const pt = (t: number, v: number) => `${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
   const add = (positive: boolean, poly: string) => {
-    if (positive) warm += poly;
-    else cold += poly;
+    if (positive) southWarmer += poly;
+    else northWarmer += poly;
   };
-  for (let i = 0; i + 1 < pairs.length; i++) {
-    const a = pairs[i];
-    const b = pairs[i + 1];
-    if (b.time - a.time > maxGapMs) continue;
-    if (a.diff * b.diff >= 0) {
-      add(a.diff + b.diff > 0, `M${pt(a.time, a.south)}L${pt(b.time, b.south)}L${pt(b.time, b.north)}L${pt(a.time, a.north)}Z`);
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [ta, va] = points[i];
+    const [tb, vb] = points[i + 1];
+    if (tb - ta > maxGapMs) continue;
+    if (va * vb >= 0) {
+      add(va + vb > 0, `M${pt(ta, 0)}L${pt(tb, 0)}L${pt(tb, vb)}L${pt(ta, va)}Z`);
     } else {
-      const f = a.diff / (a.diff - b.diff);
-      const tc = a.time + f * (b.time - a.time);
-      const vc = a.north + f * (b.north - a.north);
-      add(a.diff > 0, `M${pt(a.time, a.south)}L${pt(tc, vc)}L${pt(a.time, a.north)}Z`);
-      add(b.diff > 0, `M${pt(tc, vc)}L${pt(b.time, b.south)}L${pt(b.time, b.north)}Z`);
+      const tc = ta + (va / (va - vb)) * (tb - ta);
+      add(va > 0, `M${pt(ta, 0)}L${pt(tc, 0)}L${pt(ta, va)}Z`);
+      add(vb > 0, `M${pt(tc, 0)}L${pt(tb, 0)}L${pt(tb, vb)}Z`);
     }
   }
-  return { warm, cold };
+  return { southWarmer, northWarmer };
 }
 
 /** Zahl mit Vorzeichen und einer Nachkommastelle, z. B. "−1,6". */
@@ -378,10 +377,6 @@ export default function PressurePanel({
   iconD2Run,
   tempDiff,
   tempDiffForecast,
-  tempNorth,
-  tempSouth,
-  tempNorthForecast,
-  tempSouthForecast,
   loading,
   onClose,
   topInset,
@@ -402,12 +397,6 @@ export default function PressurePanel({
   tempDiff: PressureDiffPoint[];
   /** Dasselbe aus der ICON-CH1-Prognose. */
   tempDiffForecast: PressureDiffPoint[];
-  /** Gemessene Temperaturen (°C): north = Hafelekar, south = Rittnerhorn. */
-  tempNorth: Series;
-  tempSouth: Series;
-  /** ICON-CH1-Temperatur (°C) je Seite. */
-  tempNorthForecast: Series;
-  tempSouthForecast: Series;
   /** true = noch keine Daten geladen. */
   loading: boolean;
   onClose: () => void;
@@ -473,29 +462,25 @@ export default function PressurePanel({
     const x = (t: number) => PAD_X + ((t - start) / HOUR_MS) * PX_PER_HOUR;
     const y = (v: number) =>
       PAD_TOP + ((yTop - Math.max(yBottom, Math.min(yTop, v))) / (yTop - yBottom)) * chartH;
-    // Temperatur-Diagramm darunter, eigene mitwachsende Achse in °C.
+    // Temperatur-Diagramm darunter: Unterschied Süd − Nord in °C um die
+    // gerade Linie des Hafelekars (0). tempDiff rechnet intern Nord − Süd,
+    // deshalb das Vorzeichen gedreht.
     const inRangeS = ([t]: [number, number]) => t >= start && t <= end;
+    const toSouthMinusNorth = (p: PressureDiffPoint): [number, number] => [p.time, -p.diff];
     // Je 20-Minuten-Abschnitt ein Wert (siehe oneEveryStep): Der Hafelekar
     // meldet nicht immer zu :00/:20/:40.
-    const tN = oneEveryStep(tempNorth.filter(inRangeS));
-    const tS = oneEveryStep(tempSouth.filter(inRangeS));
+    const dM = oneEveryStep(tempDiff.map(toSouthMinusNorth).filter(inRangeS));
     // Prognose über den ganzen Zeitraum, auch in der Vergangenheit (hinter
     // der Messung, wie im Wind-Verlaufsbalken).
-    const tNf = tempNorthForecast.filter(inRangeS);
-    const tSf = tempSouthForecast.filter(inRangeS);
-    const bandM = tempDiff.filter((p) => inRange(p) && onStep(p.time));
-    const bandF = tempDiffForecast.filter(inRange);
-    const tAll = [...tN, ...tS, ...tNf, ...tSf].map(([, v]) => v);
-    let tLow = tAll.length ? Math.floor((Math.min(...tAll) - T_HEADROOM_C) / T_STEP_C) * T_STEP_C : 0;
-    let tHigh = tAll.length ? Math.ceil((Math.max(...tAll) + T_HEADROOM_C) / T_STEP_C) * T_STEP_C : T_MIN_SPAN_C;
-    while (tHigh - tLow < T_MIN_SPAN_C) {
-      // Abwechselnd oben und unten erweitern, damit die Kurven mittig bleiben.
-      if ((tHigh - tLow) % (2 * T_STEP_C) === 0) tHigh += T_STEP_C;
-      else tLow -= T_STEP_C;
-    }
+    const dF = tempDiffForecast.map(toSouthMinusNorth).filter(inRangeS);
+    const dAll = [...dM, ...dF].map(([, v]) => v);
+    const growT = (extent: number) =>
+      Math.max(T_MIN_EXTENT_C, Math.ceil((extent + T_HEADROOM_C) / T_STEP_C) * T_STEP_C);
+    const tHigh = growT(Math.max(0, ...dAll));
+    const tLow = -growT(Math.max(0, ...dAll.map((v) => -v)));
     const ty = (v: number) =>
       tempTop + ((tHigh - Math.max(tLow, Math.min(tHigh, v))) / (tHigh - tLow)) * TEMP_H;
-    const tTickStep = tHigh - tLow > 30 ? 10 : T_STEP_C;
+    const tTickStep = tHigh - tLow > 16 ? 2 * T_STEP_C : T_STEP_C;
     const tTicks: number[] = [];
     for (let v = Math.ceil(tLow / tTickStep) * tTickStep; v <= tHigh; v += tTickStep) tTicks.push(v);
     // Jede volle Stunde (Ortszeit; bei Zeitzonen mit halben Stunden passt
@@ -573,15 +558,13 @@ export default function PressurePanel({
       iconD2Path: buildPath(d2, x, y, FORECAST_GAP_MS),
       ty,
       tTicks,
-      northTempPath: buildSeriesPath(tN, x, ty, TEMP_GAP_MS),
-      southTempPath: buildSeriesPath(tS, x, ty, TEMP_GAP_MS),
-      northTempForecastPath: buildSeriesPath(tNf, x, ty, FORECAST_GAP_MS),
-      southTempForecastPath: buildSeriesPath(tSf, x, ty, FORECAST_GAP_MS),
-      band: buildBandPaths(bandM, x, ty, TEMP_GAP_MS),
-      bandForecast: buildBandPaths(bandF, x, ty, FORECAST_GAP_MS),
+      diffTempPath: buildSeriesPath(dM, x, ty, TEMP_GAP_MS),
+      diffTempForecastPath: buildSeriesPath(dF, x, ty, FORECAST_GAP_MS),
+      band: buildDiffAreaPaths(dM, x, ty, TEMP_GAP_MS),
+      bandForecast: buildDiffAreaPaths(dF, x, ty, FORECAST_GAP_MS),
       nowX: x(now),
     };
-  }, [chartH, tempTop, now, measured, forecast, ecmwf, iconD2, tempDiff, tempDiffForecast, tempNorth, tempSouth, tempNorthForecast, tempSouthForecast]);
+  }, [chartH, tempTop, now, measured, forecast, ecmwf, iconD2, tempDiff, tempDiffForecast]);
 
   // Beim ersten Zeichnen "jetzt" in die Mitte schieben.
   useEffect(() => {
@@ -697,7 +680,7 @@ export default function PressurePanel({
               className="absolute right-2 -translate-y-1/2 tabular-nums"
               style={{ top: chart.ty(tick) }}
             >
-              {tick < 0 ? `−${-tick}` : tick}°
+              {tick < 0 ? `−${-tick}` : tick > 0 ? `+${tick}` : "±0"}°
             </span>
           ))}
         </div>
@@ -754,9 +737,10 @@ export default function PressurePanel({
               />
             ))}
             <line x1={0} x2={chart.svgW} y1={chart.y(0)} y2={chart.y(0)} stroke="#18181b" strokeWidth={1.2} />
-            {/* Temperatur-Diagramm: Gitter, Fläche zwischen den Kurven
-                (rot = Süden wärmer, blau = Norden wärmer; Prognose blasser).
-                "warm"/"cold" in buildBandPaths = Norden wärmer/kälter. */}
+            {/* Temperatur-Diagramm: Gitter, Fläche zwischen der Kurve des
+                Unterschieds und der geraden Hafelekar-Linie (rot = Süden
+                wärmer, blau = Norden wärmer; Prognose blasser). Die 0 ist
+                die blaue Hafelekar-Linie selbst (weiter unten gezeichnet). */}
             {chart.tTicks.map((tick) => (
               <line
                 key={`tg${tick}`}
@@ -764,15 +748,15 @@ export default function PressurePanel({
                 x2={chart.svgW}
                 y1={chart.ty(tick)}
                 y2={chart.ty(tick)}
-                stroke={tick === 0 ? "#a1a1aa" : "#e4e4e7"}
+                stroke="#e4e4e7"
                 strokeWidth={1}
               />
             ))}
             {/* Prognose-Fläche zuerst (liegt in der Vergangenheit hinter der Messung). */}
-            <path d={chart.bandForecast.warm} fill={TEMP_NORTH_WARMER_FILL} opacity={TEMP_FORECAST_FILL_OPACITY} />
-            <path d={chart.bandForecast.cold} fill={TEMP_SOUTH_WARMER_FILL} opacity={TEMP_FORECAST_FILL_OPACITY} />
-            <path d={chart.band.warm} fill={TEMP_NORTH_WARMER_FILL} opacity={TEMP_FILL_OPACITY} />
-            <path d={chart.band.cold} fill={TEMP_SOUTH_WARMER_FILL} opacity={TEMP_FILL_OPACITY} />
+            <path d={chart.bandForecast.northWarmer} fill={TEMP_NORTH_WARMER_FILL} opacity={TEMP_FORECAST_FILL_OPACITY} />
+            <path d={chart.bandForecast.southWarmer} fill={TEMP_SOUTH_WARMER_FILL} opacity={TEMP_FORECAST_FILL_OPACITY} />
+            <path d={chart.band.northWarmer} fill={TEMP_NORTH_WARMER_FILL} opacity={TEMP_FILL_OPACITY} />
+            <path d={chart.band.southWarmer} fill={TEMP_SOUTH_WARMER_FILL} opacity={TEMP_FILL_OPACITY} />
             {chart.times.map((t) => {
               const date = new Date(t);
               const hour = date.getHours();
@@ -841,11 +825,11 @@ export default function PressurePanel({
               strokeWidth={1}
               strokeDasharray="2 2"
             />
-            {/* Temperaturen: gemessen durchgezogen, ICON-CH1 gestrichelt. */}
-            <path d={chart.southTempForecastPath} fill="none" stroke={SOUTH_TEMP_COLOR} strokeWidth={1.4} strokeDasharray={FORECAST_DASH} />
-            <path d={chart.northTempForecastPath} fill="none" stroke={NORTH_TEMP_COLOR} strokeWidth={1.4} strokeDasharray={FORECAST_DASH} />
-            <path d={chart.southTempPath} fill="none" stroke={SOUTH_TEMP_COLOR} strokeWidth={1.6} strokeLinejoin="round" />
-            <path d={chart.northTempPath} fill="none" stroke={NORTH_TEMP_COLOR} strokeWidth={1.6} strokeLinejoin="round" />
+            {/* Hafelekar = gerade Bezugslinie (0); Rittnerhorn als Kurve des
+                Unterschieds: gemessen durchgezogen, ICON-CH1 gestrichelt. */}
+            <path d={chart.diffTempForecastPath} fill="none" stroke={SOUTH_TEMP_COLOR} strokeWidth={1.4} strokeDasharray={FORECAST_DASH} />
+            <line x1={0} x2={chart.svgW} y1={chart.ty(0)} y2={chart.ty(0)} stroke={NORTH_TEMP_COLOR} strokeWidth={2} />
+            <path d={chart.diffTempPath} fill="none" stroke={SOUTH_TEMP_COLOR} strokeWidth={1.8} strokeLinejoin="round" />
             {/* Druck-Prognosen über den ganzen Zeitraum, hinter der Messung. */}
             <path d={chart.ecmwfPath} fill="none" stroke={ECMWF_COLOR} strokeWidth={1.6} strokeDasharray={FORECAST_DASH} />
             <path d={chart.iconD2Path} fill="none" stroke={ICON_D2_COLOR} strokeWidth={1.6} strokeDasharray={FORECAST_DASH} />
