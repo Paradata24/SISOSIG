@@ -213,12 +213,13 @@ const TEMP_H = 100;
 const T_MIN_EXTENT_C = 6;
 const T_STEP_C = 2;
 const T_HEADROOM_C = 0.3;
-// Größte Lücke, die die Kurve noch überbrückt: 90 min (28. Nov. 2026). Der
-// Hafelekar meldet manchmal 20–80 min lang nichts; mit den 50 min des
-// Drucks riss die Kurve dann ab, und ein einzelner Wert danach wurde gar
-// nicht gezeichnet — die Kurve endete z. B. bei +1,7 °C, während das
-// Δ-Schild schon +0,3 °C zeigte.
-const TEMP_GAP_MS = 90 * 60 * 1000;
+// Größte Lücke, die die Kurve noch überbrückt: 30 min (28. Nov. 2026,
+// Wunsch des Projektbesitzers: Unterbrechungen sollen schon ab 30 min
+// sichtbar sein; normal liegen die gezeichneten Werte 20 min auseinander).
+// Ein einzelner Wert zwischen zwei Lücken erscheint als Punkt
+// (isolatedPoints), sonst ginge er verloren — so endete die
+// Kurve einmal bei +1,7 °C, während das Δ-Schild schon +0,3 °C zeigte.
+const TEMP_GAP_MS = 30 * 60 * 1000;
 // Norden blau (gerade Bezugslinie), Süden braun (Kurve).
 const NORTH_TEMP_COLOR = "#2563eb";
 const SOUTH_TEMP_COLOR = "#b45309";
@@ -261,12 +262,22 @@ function buildSeriesPath(
   maxGapMs: number,
 ): string {
   let d = "";
-  let prev: number | null = null;
-  for (const [t, v] of points) {
-    d += `${prev === null || t - prev > maxGapMs ? "M" : "L"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
-    prev = t;
+  for (let i = 0; i < points.length; i++) {
+    const [t, v] = points[i];
+    const startsSegment = i === 0 || t - points[i - 1][0] > maxGapMs;
+    d += `${startsSegment ? "M" : "L"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
   }
   return d;
+}
+
+// Werte, die allein zwischen zwei Lücken stehen: Eine Linie aus einem Punkt
+// zeichnet SVG nicht, deshalb werden sie als kleiner Kreis gezeichnet.
+function isolatedPoints(points: Series, maxGapMs: number): Series {
+  return points.filter(([t], i) => {
+    const gapBefore = i === 0 || t - points[i - 1][0] > maxGapMs;
+    const gapAfter = i === points.length - 1 || points[i + 1][0] - t > maxGapMs;
+    return gapBefore && gapAfter;
+  });
 }
 
 // Fläche zwischen der Kurve des Unterschieds (Süd − Nord) und der geraden
@@ -568,6 +579,7 @@ export default function PressurePanel({
       ty,
       tTicks,
       diffTempPath: buildSeriesPath(dM, x, ty, TEMP_GAP_MS),
+      diffTempDots: isolatedPoints(dM, TEMP_GAP_MS).map(([t, v]) => ({ cx: x(t), cy: ty(v) })),
       diffTempForecastPath: buildSeriesPath(dF, x, ty, FORECAST_GAP_MS),
       band: buildDiffAreaPaths(dM, x, ty, TEMP_GAP_MS),
       bandForecast: buildDiffAreaPaths(dF, x, ty, FORECAST_GAP_MS),
@@ -839,6 +851,9 @@ export default function PressurePanel({
             <path d={chart.diffTempForecastPath} fill="none" stroke={SOUTH_TEMP_COLOR} strokeWidth={1.4} strokeDasharray={FORECAST_DASH} />
             <line x1={0} x2={chart.svgW} y1={chart.ty(0)} y2={chart.ty(0)} stroke={NORTH_TEMP_COLOR} strokeWidth={2} />
             <path d={chart.diffTempPath} fill="none" stroke={SOUTH_TEMP_COLOR} strokeWidth={1.8} strokeLinejoin="round" />
+            {chart.diffTempDots.map((dot) => (
+              <circle key={`${dot.cx}`} cx={dot.cx} cy={dot.cy} r={2.5} fill={SOUTH_TEMP_COLOR} />
+            ))}
             {/* Druck-Prognosen über den ganzen Zeitraum, hinter der Messung. */}
             <path d={chart.ecmwfPath} fill="none" stroke={ECMWF_COLOR} strokeWidth={1.6} strokeDasharray={FORECAST_DASH} />
             <path d={chart.iconD2Path} fill="none" stroke={ICON_D2_COLOR} strokeWidth={1.6} strokeDasharray={FORECAST_DASH} />
