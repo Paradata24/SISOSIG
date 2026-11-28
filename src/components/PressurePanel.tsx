@@ -213,7 +213,12 @@ const TEMP_H = 100;
 const T_MIN_EXTENT_C = 6;
 const T_STEP_C = 2;
 const T_HEADROOM_C = 0.3;
-const TEMP_GAP_MS = MEASURED_GAP_MS;
+// Größte Lücke, die die Kurve noch überbrückt: 90 min (28. Nov. 2026). Der
+// Hafelekar meldet manchmal 20–80 min lang nichts; mit den 50 min des
+// Drucks riss die Kurve dann ab, und ein einzelner Wert danach wurde gar
+// nicht gezeichnet — die Kurve endete z. B. bei +1,7 °C, während das
+// Δ-Schild schon +0,3 °C zeigte.
+const TEMP_GAP_MS = 90 * 60 * 1000;
 // Norden blau (gerade Bezugslinie), Süden braun (Kurve).
 const NORTH_TEMP_COLOR = "#2563eb";
 const SOUTH_TEMP_COLOR = "#b45309";
@@ -241,6 +246,10 @@ function oneEveryStep(points: Series): Series {
     result.push(point);
     lastSlot = slot;
   }
+  // Der neueste Wert immer dazu, damit die Kurve genau beim Wert im
+  // Δ-Schild endet (sonst fehlte z. B. 09:30, weil 09:20 schon im Abschnitt lag).
+  const last = points[points.length - 1];
+  if (last && result[result.length - 1] !== last) result.push(last);
   return result;
 }
 
