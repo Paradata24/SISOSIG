@@ -642,11 +642,15 @@ Projektbesitzers; vorher 12 h Anzeige und 2 Tage Aufbewahrung)
   `CREST_STATIONS`/`CREST_PAIR` (`src/lib/pressure.ts`), Abruf in
   `src/lib/crestTemperature.ts` und `fetchLwdTirolTemperature`
   (`src/lib/lwdtirol.ts`). Gemessene
-  Temperaturen als Linien (Norden blau, Süden braun), die **Fläche zwischen
-  den Linien = ΔT Süd − Nord** (gezählt wie der Druck): rot, wo der Süden
-  wärmer ist, blau, wo der Norden wärmer ist. Lesehilfe: Süden kälter (blau)
-  stützt Südföhn, Norden kälter (rot) Nordföhn. Über den ganzen Zeitraum die
-  **ICON-CH1-Temperatur** beider Bergstationen gestrichelt, Fläche blasser
+  Temperaturen: **seit 28. Nov. 2026 ist der Hafelekar eine gerade
+  waagrechte blaue Linie (= 0), der Rittnerhorn die braune Kurve des
+  Unterschieds ΔT Süd − Nord** (Wunsch des Projektbesitzers: der Unterschied
+  war mit zwei Temperaturkurven schwer abzulesen; Zahlen links = ΔT in °C,
+  Achse mindestens ±6 °C, wächst in 2-°C-Schritten; die echten Temperaturen
+  nur noch in der Titelzeile). Fläche zwischen Kurve und gerader Linie: rot,
+  wo der Süden wärmer ist, blau, wo der Norden wärmer ist. Lesehilfe: Süden kälter (blau)
+  stützt Südföhn, Norden kälter (rot) Nordföhn. Über den ganzen Zeitraum der
+  **ICON-CH1-Unterschied** beider Bergstationen gestrichelt, Fläche blasser
   (`temperature_2m` auf Stationshöhe, in derselben Open-Meteo-Anfrage wie
   der Druck der Flughäfen, `CREST_STATIONS` in der Edge Function). Der
   Sammler speichert Temperatur und Feuchte der Bergstationen als

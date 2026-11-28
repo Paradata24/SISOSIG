@@ -106,12 +106,6 @@ export function usePressureSeries(data: PressurePayload | null): {
   tempDiff: PressureDiffPoint[];
   /** Dasselbe aus der ICON-CH1-Prognose (stündlich). */
   tempDiffForecast: PressureDiffPoint[];
-  /** Gemessene Temperaturen je Seite (°C), aufsteigend: Nord = Hafelekar, Süd = Rittnerhorn. */
-  tempNorth: Array<[number, number]>;
-  tempSouth: Array<[number, number]>;
-  /** ICON-CH1-Temperatur je Seite (°C). */
-  tempNorthForecast: Array<[number, number]>;
-  tempSouthForecast: Array<[number, number]>;
 } {
   return useMemo(
     () => ({
@@ -135,10 +129,6 @@ export function usePressureSeries(data: PressurePayload | null): {
             data.crestTemperatureForecast[CREST_PAIR.north],
           )
         : [],
-      tempNorth: data?.crestTemperature?.[CREST_PAIR.north] ?? [],
-      tempSouth: data?.crestTemperature?.[CREST_PAIR.south] ?? [],
-      tempNorthForecast: data?.crestTemperatureForecast?.[CREST_PAIR.north] ?? [],
-      tempSouthForecast: data?.crestTemperatureForecast?.[CREST_PAIR.south] ?? [],
       // Ältere Antworten (vor ECMWF) haben das Feld nicht.
       ecmwf: data?.ecmwf
         ? pairPressureSeries(data.ecmwf[FOEHN_PAIR.north], data.ecmwf[FOEHN_PAIR.south])
